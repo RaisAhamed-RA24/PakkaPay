@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PakkaPay</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--ink:#10261f;--brand:#0b6b50;--bg:#f1f5f2}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:30rem;margin:auto;padding:0 1rem 2rem}
+h2{background:var(--brand);color:#fff;margin:0 -1rem 1rem;padding:1.1rem 1rem;border-radius:0 0 1.2rem 1.2rem;font-size:1.25rem}
+input:not([type=checkbox]){display:block;width:100%;font:inherit;padding:.85rem;margin:.5rem 0;border:1px solid #b7c9c0;border-radius:.7rem;background:#fff;color:var(--ink)}
+button{font:inherit;font-weight:600;padding:.8rem 1rem;border:0;border-radius:.8rem;background:var(--brand);color:#fff;cursor:pointer}
+#login button,#top>button{width:100%;margin:.3rem 0}
+#app{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+#app button{background:#fff;color:var(--ink);border:2px solid var(--brand);font-size:1.15rem;min-height:4.5rem}
+#app button:first-child,#app button:last-child{grid-column:1/-1;min-height:0;font-size:.9rem;border:0;background:#dde9e3}
+#msg{font-weight:700;text-align:center}
+.c{background:#fff;border-radius:1rem;border-left:.6rem solid #f2b705;padding:1rem;margin:.8rem 0;text-align:center;box-shadow:0 2px 8px #0001}
+.c.paid{border-color:#14914a;background:#e3f7ea}
+.c.notfound,.c.late,.c.wrong{border-color:#c9372c;background:#fdebe9}
+.head{display:flex;justify-content:space-between;font-weight:700}
+.amt{font-size:2.4rem;font-weight:800}
+.tag{font-size:1.2rem;font-weight:700}
+.q{background:#fff;padding:10px;width:max-content;margin:.6rem auto}
+small{color:#52665e;word-break:break-all;user-select:all}
+.c button{background:#eef1f0;color:var(--ink);font-size:.9rem}
+</style>
+<h2 id="h"></h2><div id="top"></div><p id="msg"></p><div id="list"></div>
+<script>
+const bank=location.pathname=='/bank',$=i=>document.getElementById(i);
+const head=bank?{'X-Bank-Key':prompt('Bank key')||''}:{};
+const post=(u,b)=>fetch(u,{method:'POST',headers:head,body:JSON.stringify(b)}).then(r=>r.json());
+function btn(text,fn,to){const b=document.createElement('button');b.textContent=text;b.onclick=fn;to.append(b)}
+function say(t){$('msg').textContent=t;const u=new SpeechSynthesisUtterance(t);u.lang='ta-IN';speechSynthesis.speak(u)}
+if(bank){
+ $('h').textContent='PakkaPay · Simulated bank';
+ $('top').innerHTML='<input id="ref" placeholder="Reference"><input id="amt" type="number" placeholder="Rupees"><input id="utr" placeholder="Txn ID (blank = new)"><label><input type="checkbox" id="on" checked> Feed online</label>';
+ btn('Send credit',async()=>{const r=await post('/api/feed',{ref:$('ref').value.trim(),amount:+$('amt').value,utr:$('utr').value||'UTR'+Date.now()});$('msg').textContent=r.result||r.error},$('top'));
+ const beat=()=>$('on').checked&&post('/api/heartbeat',{});beat();setInterval(beat,5000);
+}else{
+ $('h').textContent='PakkaPay';
+ $('top').innerHTML='<div id="login"><input id="ph" placeholder="Phone (10 digits)" inputmode="numeric"><input id="pin" type="password" placeholder="PIN (4 to 6 digits)"><div id="more" hidden><input id="sn" placeholder="Stall name"><input id="ow" placeholder="Owner name"><input id="up" placeholder="UPI ID (made up)"></div></div><div id="app" hidden></div>';
+ let logged=false;
+ const enter=async()=>{head['X-Phone']=$('ph').value;head['X-Pin']=$('pin').value;
+  const r=await fetch('/api/state',{headers:head});if(!r.ok){$('msg').textContent='Wrong phone or PIN (5 wrong tries: wait 1 minute)';return}
+  logged=true;$('login').hidden=true;$('app').hidden=false;$('msg').textContent='';load()};
+ btn('Log in',enter,$('login'));
+ btn('Register new stall',async()=>{if($('more').hidden){$('more').hidden=false;return}
+  const r=await post('/api/register',{phone:$('ph').value,pin:$('pin').value,name:$('sn').value,owner:$('ow').value,upi:$('up').value});
+  if(r.error)$('msg').textContent='Check the details, or the phone is already registered';else enter()},$('login'));
+ btn('Log out',()=>location.reload(),$('app'));
+ [['tea','Tea ₹15'],['tea2','2 teas ₹30'],['milk','Milk ₹20'],['snack','Snack ₹10']].forEach(([k,l])=>btn(l,()=>post('/api/order',{item:k}).then(load),$('app')));
+ btn('Start voice',()=>say('ஒலி தயார்'),$('app'));
+ const seen={};let last='',rej=null;
+ async function load(){
+  if(!logged)return;
+  let s;try{const r=await fetch('/api/state',{headers:head});if(!r.ok)throw 0;s=await r.json()}catch{$('msg').textContent='Cannot verify: check connection';return}
+  $('h').textContent='PakkaPay · '+s.stall.name;
+  for(const o of s.orders){const k=o.status+o.received;if(seen[o.ref]&&seen[o.ref]!=k){const t='டோக்கன் '+o.token+', ';
+    say(t+({paid:o.amount+' ரூபாய் வந்தது',short:(o.amount-o.received)+' ரூபாய் குறைவு',late:'தாமதமாக பணம் வந்தது',notfound:'பணம் வரவில்லை',wrong:'தவறான தொகை, சரிபார்க்கவும்'}[o.status]||''))}seen[o.ref]=k}
+  const top=s.rejects[0],id=top?top.utr+top.at:'';if(rej!==null&&id!==rej)say('பணம் நிராகரிக்கப்பட்டது');rej=id;
+  const sig=JSON.stringify(s);if(sig==last)return;last=sig;
+  const L=$('list');L.innerHTML=s.online?'':'<div class="c notfound">Cannot verify: bank feed offline</div>';
+  for(const o of s.orders){const d=document.createElement('div');d.className='c '+o.status;
+   d.innerHTML=`<div class="head"><span>Token ${o.token}</span><span>${o.item}</span></div><div class="amt">₹${o.amount}</div><div class="tag">${{waiting:'⏳ Waiting for payment',paid:'✅ PAID',short:'⚠️ Short by ₹'+(o.amount-o.received),late:'⚠️ Late, please check',notfound:'❌ Not received',wrong:'⚠️ Wrong amount, please check'}[o.status]}</div>${o.claimed&&o.status!='paid'?'<b>Claimed paid, not confirmed</b><br>':''}<small>${o.ref}</small>`;
+   if(o.status=='waiting'||o.status=='short'){const q=document.createElement('div');q.className='q';
+    new QRCode(q,{text:`upi://pay?pa=${s.stall.upi}&pn=${encodeURIComponent(s.stall.name)}&am=${o.amount-o.received}&cu=INR&tr=${o.ref}&tn=Token${o.token}`,width:150,height:150});d.append(q)}
+   if(o.status!='paid')btn('Customer says paid',()=>post('/api/claim',{ref:o.ref}).then(load),d);
+   L.append(d)}
+  const p=s.orders.filter(o=>o.status=='paid');
+  L.insertAdjacentHTML('beforeend',`<p>Today: ${s.orders.length} orders, ${p.length} paid (₹${p.reduce((a,o)=>a+o.amount,0)})</p>`+s.rejects.map(r=>`<small>Rejected: ${r.reason.replace(/</g,'')}</small><br>`).join(''));
+ }
+ setInterval(load,1000);
+}
+</script>
