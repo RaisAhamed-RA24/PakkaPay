@@ -1,8 +1,20 @@
-# PakkaPay: how to run
-1. `python server.py` (Python 3.8+, no installs)
-2. Stall screen: http://localhost:8000 (demo logins: 9000000001 / 1111 and 9000000002 / 2222, or register). Tap "Start voice".
-3. Bank screen: http://localhost:8000/bank (bank key shown in terminal).
-4. Tests: `python test_stall.py`
+PakkaPay
 
-For a quick demo: `WINDOW_SECONDS=30 python server.py`
-The QR needs internet once to load its library. The bank is simulated; real use needs a payment gateway and HTTPS.
+Screenshot illa, bank confirm pannum.
+
+Small vendors lose money to fake "payment successful" screenshots. PakkaPay gives every order its own reference and QR code, and marks it paid only when a matching bank entry arrives.
+
+Features
+
+Matches amount and reference within 5 minutes
+Rejects reused references
+Flags unconfirmed claims, short, extra and late payments
+Shows "Cannot verify" when the bank feed is offline
+Tamil voice alerts
+Separate login for each stall
+
+Tech: HTML, CSS, JavaScript, Python, SQLite
+
+Hackathon prototype using made-up data and a simulated bank. No real money moves.
+
+Topics: fintech upi python sqlite hackathon
